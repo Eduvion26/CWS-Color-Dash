@@ -13,5 +13,10 @@ function launch(payload){if(payload?.player===player)return;startGame();}
 channel=supabase.channel('cws-room:'+room,{config:{broadcast:{self:false},presence:{key:player}}});
 channel.on('broadcast',{event:'start-color-dash'},({payload})=>launch(payload));
 channel.on('broadcast',{event:'score'},({payload})=>{if(payload.player!==player){scores[payload.name]=payload.score;renderScores();}});
-channel.on('presence',{event:'sync'},()=>{const people=Object.values(channel.presenceState()).flat();$('message').textContent=people.length+' players connected. '+(host?'Press Start when ready.':'Waiting for host…');});
-channel.subscribe(async status=>{if(status==='SUBSCRIBED'){await channel.track({player,name});if(host){$('message').innerHTML='You are host. <button id="start" class="start">Start round</button>';document.getElementById('start').onclick=async()=>{await channel.send({type:'broadcast',event:'start-color-dash',payload:{player}});startGame();};}}});
+function updateLobbyMessage(){const people=Object.values(channel.presenceState()).flat();$('message').textContent=people.length+' players connected. '+(host?'You are host. Start when ready.':'Waiting for host…');}
+channel.on('presence',{event:'sync'},updateLobbyMessage);
+channel.on('presence',{event:'join'},updateLobbyMessage);
+channel.on('presence',{event:'leave'},updateLobbyMessage);
+$('startRoundBtn').hidden=!host;
+$('startRoundBtn').addEventListener('click',async()=>{if(!host||!channel)return;const result=await channel.send({type:'broadcast',event:'start-color-dash',payload:{player}});if(result==='ok')startGame();else $('message').textContent='Could not start round. Please try again.';});
+channel.subscribe(async status=>{if(status==='SUBSCRIBED'){try{await channel.track({player,name});updateLobbyMessage();}catch(err){$('message').textContent='Could not join the live room. Refresh and rejoin.';console.error(err);}}else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){$('message').textContent='Multiplayer connection failed. Refresh and rejoin.';console.error('Color Dash channel:',status);}});
